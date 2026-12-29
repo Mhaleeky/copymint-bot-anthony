@@ -211,8 +211,21 @@ def mint_call_from_action(body, chain_id, chain_slug, nft, expected_value, seadr
     """
     if not isinstance(body, dict):
         return None, "OpenSea returned nothing"
-    if body.get("errors"):
-        return None, "OpenSea could not build the mint"
+    graphql_errors = body.get("errors") or []
+    if graphql_errors:
+        details = []
+        for item in graphql_errors[:3]:
+            if not isinstance(item, dict):
+                continue
+            extensions = item.get("extensions") or {}
+            code = extensions.get("code") if isinstance(extensions, dict) else None
+            message = " ".join(str(item.get("message") or "GraphQL request rejected").split())
+            for marker in ("Bearer ", "Cookie:", "Set-Cookie:"):
+                if marker.lower() in message.lower():
+                    message = message[:message.lower().find(marker.lower())] + "[redacted]"
+            message = message[:140]
+            details.append((str(code) + ": " if code else "") + message)
+        return None, "OpenSea GraphQL error: " + ("; ".join(details) if details else "unspecified error")
     swap = ((body.get("data") or {}).get("swap")) or {}
     errors = [str(item.get("__typename") or "") for item in (swap.get("errors") or []) if isinstance(item, dict)]
     for action in swap.get("actions") or []:
